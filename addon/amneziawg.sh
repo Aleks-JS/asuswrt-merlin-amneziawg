@@ -619,6 +619,36 @@ validate_ip(){
 
 # --- Generate awg0.conf ---
 
+# Only these interface fields are accepted from the AmneziaWG 3.1 editor.
+format_awg31_params(){
+    awk '
+        /^[[:space:]]*$/ { next }
+        {
+            sep = index($0, "=")
+            if (!sep) exit 1
+            key = substr($0, 1, sep - 1)
+            value = substr($0, sep + 1)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+            if (seen[key]++) exit 1
+            if (key == "HeaderProtectionKey") {
+                if (length(value) != 44 || value !~ /^[A-Za-z0-9+\/]+[AEIMQUYcgkosw048]=$/) exit 1
+            } else if (key == "RandomTrailers" || key == "DisableCookies") {
+                if (value !~ /^(on|off)$/) exit 1
+            } else if (key ~ /^(ContentPaddingAddition|RekeyAfterTime|RekeyTimeout|RejectAfterTime|KeepaliveTimeout|MaxHandshakeAttempts)$/) {
+                if (value != "off") {
+                    if (value !~ /^[0-9]+(-[0-9]+)?$/ || length(value) > 11) exit 1
+                    parts = split(value, limits, "-")
+                    if (limits[1] + 0 > 65535) exit 1
+                    if (parts == 2 && (limits[2] + 0 > 65535 || limits[1] + 0 > limits[2] + 0)) exit 1
+                }
+            } else {
+                exit 1
+            }
+            print key " = " value
+        }'
+}
+
 generate_config(){
     mkdir -p "$AWG_DIR"
 
@@ -647,6 +677,16 @@ generate_config(){
         i3=$(echo "$decoded" | awk '/^I3 /{sub(/^[^=]+=[ ]?/,"");print;exit}')
         i4=$(echo "$decoded" | awk '/^I4 /{sub(/^[^=]+=[ ]?/,"");print;exit}')
         i5=$(echo "$decoded" | awk '/^I5 /{sub(/^[^=]+=[ ]?/,"");print;exit}')
+    fi
+
+    local awg31_data=$(get_setting awg31_interface)
+    local awg31_params="" awg31_decoded
+    if [ -n "$awg31_data" ]; then
+        awg31_decoded=$(printf '%s' "$awg31_data" | base64 -d 2>/dev/null) &&
+            awg31_params=$(printf '%s\n' "$awg31_decoded" | format_awg31_params) || {
+            log_msg "ERROR: Invalid AmneziaWG 3.1 interface fields"
+            return 1
+        }
     fi
 
     local peer_pubkey=$(get_setting awg_peer_pubkey)
@@ -694,6 +734,7 @@ generate_config(){
         [ -n "$i3" ] && echo "I3 = $i3"
         [ -n "$i4" ] && echo "I4 = $i4"
         [ -n "$i5" ] && echo "I5 = $i5"
+        [ -n "$awg31_params" ] && printf '%s\n' "$awg31_params"
         echo ""
         echo "[Peer]"
         echo "PublicKey = $peer_pubkey"
@@ -750,7 +791,12 @@ do_start(){
 
     # Start userspace daemon
     mkdir -p /var/run/amneziawg
-    "$AWG_GO" "$IFACE" > /tmp/awg_daemon.log 2>&1 &
+    if [ "$(uname -m)" = armv7l ]; then
+        GOMAXPROCS=1 GOMEMLIMIT=16MiB GODEBUG=memprofilerate=0,decoratemappings=0 \
+            "$AWG_GO" "$IFACE" > /tmp/awg_daemon.log 2>&1 &
+    else
+        "$AWG_GO" "$IFACE" > /tmp/awg_daemon.log 2>&1 &
+    fi
     if ! wait_for_iface "$IFACE" 10; then
         log_msg "ERROR: amneziawg-go failed to create interface"
         [ -f /tmp/awg_daemon.log ] && log_msg "Daemon output: $(cat /tmp/awg_daemon.log)"
@@ -762,7 +808,10 @@ do_start(){
     "$AWG_BIN" setconf "$IFACE" "$CONF" || { log_msg "ERROR: setconf failed"; ip link del "$IFACE" 2>/dev/null; update_status; release_lock; return 1; }
 
     [ -f "$AWG_DIR/awg0.addr" ] && ip addr add "$(cat "$AWG_DIR/awg0.addr")" dev "$IFACE"
-    ip link set "$IFACE" mtu 1280
+    case "$(uname -m)" in
+        armv7l) ip link set "$IFACE" mtu 1080 ;;
+        *) ip link set "$IFACE" mtu 1280 ;;
+    esac
     ip link set "$IFACE" up
 
     # Routing table

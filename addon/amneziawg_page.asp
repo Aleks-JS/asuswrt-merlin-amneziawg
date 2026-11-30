@@ -199,6 +199,37 @@ function doUpdate(){
     }, 5000);
 }
 
+var awg31Fields = [
+    'HeaderProtectionKey', 'ContentPaddingAddition', 'RekeyAfterTime',
+    'RekeyTimeout', 'RejectAfterTime', 'KeepaliveTimeout', 'MaxHandshakeAttempts',
+    'RandomTrailers', 'DisableCookies'
+];
+
+function normalizeAwg31Params(text){
+    var seen = {};
+    var output = [];
+    var lines = text.split('\n');
+    for(var i = 0; i < lines.length; i++){
+        var line = lines[i].trim();
+        if(!line || line.charAt(0) === '#') continue;
+        var parts = /^([A-Za-z]+)\s*=\s*(\S+)$/.exec(line);
+        if(!parts || awg31Fields.indexOf(parts[1]) === -1 || seen[parts[1]]) return null;
+        var key = parts[1], value = parts[2];
+        if(key === 'HeaderProtectionKey'){
+            if(!/^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$/.test(value)) return null;
+        } else if(key === 'RandomTrailers' || key === 'DisableCookies'){
+            if(!/^(on|off)$/.test(value)) return null;
+        } else if(value !== 'off'){
+            var range = /^([0-9]{1,5})(?:-([0-9]{1,5}))?$/.exec(value);
+            if(!range || Number(range[1]) > 65535 ||
+                (range[2] && (Number(range[2]) > 65535 || Number(range[1]) > Number(range[2])))) return null;
+        }
+        seen[key] = true;
+        output.push(key + ' = ' + value);
+    }
+    return output.join('\n');
+}
+
 function loadSettings(){
     var fields = [
         'awg_privatekey', 'awg_address', 'awg_listenport', 'awg_dns',
@@ -232,6 +263,11 @@ function loadSettings(){
             }
         } catch(e){}
     }
+    if(custom_settings.awg31_interface){
+        try {
+            setVal('awg31_interface', atob(custom_settings.awg31_interface));
+        } catch(e){}
+    }
     // Load default policy
     var defPolicy = document.getElementById('default_policy');
     defPolicy.value = custom_settings.awg_default_policy || 'direct';
@@ -243,6 +279,12 @@ function loadSettings(){
 }
 
 function saveSettings(){
+    var awg31Params = normalizeAwg31Params(document.getElementById('awg31_interface').value);
+    if(awg31Params === null){
+        alert('Check the AmneziaWG 3.1 fields. Use one supported setting per line.');
+        return;
+    }
+    custom_settings.awg31_interface = awg31Params ? btoa(awg31Params) : '';
     var fields = [
         'awg_privatekey', 'awg_address', 'awg_listenport', 'awg_dns',
         'awg_peer_pubkey', 'awg_peer_psk', 'awg_peer_endpoint',
@@ -677,6 +719,7 @@ function parseConfig(text){
 
     var lines = text.split('\n');
     var section = '';
+    var awg31Params = [];
     for(var i = 0; i < lines.length; i++){
         var line = lines[i].trim();
         if(line === '[Interface]'){ section = 'iface'; continue; }
@@ -689,6 +732,10 @@ function parseConfig(text){
         var val = parts.slice(1).join('=').trim();
 
         if(section === 'iface'){
+            if(awg31Fields.indexOf(key) !== -1){
+                awg31Params.push(key + ' = ' + val);
+                continue;
+            }
             switch(key){
                 case 'PrivateKey': setVal('awg_privatekey', val); break;
                 case 'Address':    setVal('awg_address', val); break;
@@ -721,6 +768,7 @@ function parseConfig(text){
             }
         }
     }
+    setVal('awg31_interface', awg31Params.join('\n'));
     alert('Config imported. Review the fields and click Apply.');
 }
 
@@ -974,7 +1022,7 @@ function initAutocompleteIp(){
                 </tr>
                 <tr>
                     <th>Persistent Keepalive</th>
-                    <td><input type="text" class="input_6_table" id="awg_peer_keepalive" maxlength="4" placeholder="25"> sec</td>
+                    <td><input type="text" class="input_6_table" id="awg_peer_keepalive" maxlength="11" placeholder="25"> sec</td>
                 </tr>
                 </table>
 
@@ -1044,6 +1092,15 @@ function initAutocompleteIp(){
                 <tr>
                     <th>I5</th>
                     <td><input type="text" class="input_32_table" id="awg_i5" style="width:95%; font-size:11px;" maxlength="512" placeholder="(optional)"></td>
+                </tr>
+                </table>
+
+                <table width="100%" border="1" cellpadding="4" cellspacing="0" class="FormTable" style="margin-top:8px;">
+                <thead><tr><td colspan="2">AmneziaWG 3.1</td></tr></thead>
+                <tr>
+                    <th>Additional interface settings</th>
+                    <td><textarea id="awg31_interface" rows="5" maxlength="512" class="input_32_table" style="width:95%;"
+                        placeholder="Filled by config import" spellcheck="false" autocomplete="off"></textarea></td>
                 </tr>
                 </table>
 

@@ -6,6 +6,24 @@ DPI-obfuscated WireGuard VPN client with web UI for ASUS routers running [Asuswr
 
 Fully userspace implementation -- no kernel module required, works on any kernel version.
 
+## AmneziaWG 3.1 on ARMv7
+
+Import a 3.1 profile or enter the extra `[Interface]` settings under **Additional interface settings**. The addon validates and saves the values. Supported settings include header protection, random trailers, content padding, protocol timers, cookie replies and a PersistentKeepalive range.
+
+The ASUS RT-AX58U running Asuswrt-Merlin and Entware was tested with MTU 1080 and reduced Go memory use and parallelism. These settings apply on ARMv7. The junk packet settings remain configurable per profile. The RT-AX58U was tested with `Jc = 6`, `Jmin = 10` and `Jmax = 50`.
+
+Build the ARMv7 userspace daemon with Go 1.25.7 and the matching CLI with Docker. Run these commands from the root of the fork:
+
+```sh
+git clone --branch v3.1.20261116 --depth 1 https://github.com/amnezia-vpn/amneziawg-go.git
+(cd amneziawg-go && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../output/amneziawg-go)
+docker build -f Dockerfile.arm32 --build-arg AWG_TOOLS_TAG=v3.1.20260812 --output=output .
+cp output/awg-arm output/awg
+```
+
+Use the [manual installation](#manual-installation) with both 3.1 binaries and this fork's addon files. The online installer still uses original upstream releases.
+
+
 <details>
     <summary>Supported devices</summary>
 
