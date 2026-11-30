@@ -1088,7 +1088,7 @@ do_watchdog(){
         reason="interface $IFACE missing"
     elif ! pidof amneziawg-go >/dev/null 2>&1; then
         reason="amneziawg-go process dead"
-    elif ! ping -c 1 -W 5 -I "$IFACE" 8.8.8.8 >/dev/null 2>&1; then
+    elif ! ping -c 3 -W 10 -I "$IFACE" 1.1.1.1 >/dev/null 2>&1; then
         reason="tunnel not passing traffic"
     fi
 

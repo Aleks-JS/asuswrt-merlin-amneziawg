@@ -85,15 +85,22 @@ ssh admin@<ip-роутера>
 opkg install /tmp/amneziawg_1.0.0-1_aarch64-3.10.ipk
 ```
 
-### Ручная установка
+### Ручная установка в userspace
 
-```shell
-scp output/amneziawg-go output/awg admin@<ip-роутера>:/tmp/
-scp addon/amneziawg.sh addon/amneziawg_page.asp admin@<ip-роутера>:/tmp/
-scp install.sh admin@<ip-роутера>:/tmp/
-ssh admin@<ip-роутера>
-sh /tmp/install.sh
+Для первой установки на RT-AX58U соберите два бинарника ARMv7 по [инструкции для 3.1](README_EN.md#amneziawg-31-on-armv7). Для сборки пакета нужны Bash и GNU tar. Перед установкой проверьте, что команда `opkg print-architecture` на роутере выводит `armv7-3.2`.
+
+```sh
+bash build-ipk.sh
+pkg=output/amneziawg_1.1.6-1_armv7-3.2.ipk
+test -s "$pkg" || exit 1
+router=admin@router-hostname
+scp -O "$pkg" "$router:/tmp/"
+ssh "$router" "opkg install '/tmp/$(basename "$pkg")'"
 ```
+
+Пакет устанавливает `amneziawg-go`, `awg`, аддон и скрипт запуска Entware. После установки импортируйте профиль через веб-панель.
+
+Если userspace-версия 3.1 уже работает, сохраните копию двух файлов из `/jffs/addons/amneziawg/` и текущих настроек VPN. Скопируйте `addon/amneziawg.sh` и `addon/amneziawg_page.asp` в этот каталог и сохраните право запуска скрипта. Команда `sh /jffs/addons/amneziawg/amneziawg.sh mount_ui` обновит веб-панель. Watchdog подхватит скрипт при следующем запуске по расписанию.
 
 ### После установки
 

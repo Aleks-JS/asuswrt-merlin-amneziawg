@@ -9,6 +9,15 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
+if command -v gtar >/dev/null 2>&1; then
+    TAR_BIN=gtar
+elif tar --version 2>/dev/null | grep -q 'GNU tar'; then
+    TAR_BIN=tar
+else
+    echo "ERROR: GNU tar is required" >&2
+    exit 1
+fi
+
 PKG_NAME="amneziawg"
 PKG_VERSION="1.1.6-1"
 
@@ -98,7 +107,7 @@ PRERMEOF
     : > "$CONTROL_DIR/conffiles"
 
     cd "$CONTROL_DIR"
-    gtar czf "$WORK_DIR/control.tar.gz" --format=gnu ./control ./postinst ./prerm ./conffiles
+    "$TAR_BIN" czf "$WORK_DIR/control.tar.gz" --format=gnu ./control ./postinst ./prerm ./conffiles
     cd - > /dev/null
 
     # --- data tarball ---
@@ -144,13 +153,13 @@ INITEOF
     chmod 755 "$DATA_DIR/opt/etc/init.d/S99amneziawg"
 
     cd "$DATA_DIR"
-    gtar czf "$WORK_DIR/data.tar.gz" --format=gnu ./opt ./jffs
+    "$TAR_BIN" czf "$WORK_DIR/data.tar.gz" --format=gnu ./opt ./jffs
     cd - > /dev/null
 
     # --- Assemble .ipk (tar.gz format — Entware opkg uses tar.gz, not ar) ---
     cd "$WORK_DIR"
     mkdir -p "$SCRIPT_DIR/output"
-    gtar czf "$SCRIPT_DIR/output/$ipk_file" --format=gnu ./debian-binary ./data.tar.gz ./control.tar.gz
+    "$TAR_BIN" czf "$SCRIPT_DIR/output/$ipk_file" --format=gnu ./debian-binary ./data.tar.gz ./control.tar.gz
     cd "$SCRIPT_DIR"
 
     rm -rf "$WORK_DIR"

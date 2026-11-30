@@ -16,12 +16,11 @@ Build the ARMv7 userspace daemon with Go 1.25.7 and the matching CLI with Docker
 
 ```sh
 git clone --branch v3.1.20261116 --depth 1 https://github.com/amnezia-vpn/amneziawg-go.git
-(cd amneziawg-go && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../output/amneziawg-go)
+(cd amneziawg-go && CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../output/amneziawg-go-arm)
 docker build -f Dockerfile.arm32 --build-arg AWG_TOOLS_TAG=v3.1.20260812 --output=output .
-cp output/awg-arm output/awg
 ```
 
-Use the [manual installation](#manual-installation) with both 3.1 binaries and this fork's addon files. The online installer still uses original upstream releases.
+Use the [manual installation](#manual-userspace-installation) with the 3.1 binaries from the commands above. The online installer still uses original upstream releases.
 
 
 <details>
@@ -88,15 +87,22 @@ ssh admin@<router-ip>
 opkg install /tmp/amneziawg_1.0.0-1_aarch64-3.10.ipk
 ```
 
-### Manual installation
+### Manual userspace installation
 
-```shell
-scp output/amneziawg-go output/awg admin@<router-ip>:/tmp/
-scp addon/amneziawg.sh addon/amneziawg_page.asp admin@<router-ip>:/tmp/
-scp install.sh admin@<router-ip>:/tmp/
-ssh admin@<router-ip>
-sh /tmp/install.sh
+For a fresh installation on RT-AX58U, build the two ARMv7 binaries using the [3.1 instructions above](#amneziawg-31-on-armv7). The package builder needs Bash and GNU tar. Verify that `opkg print-architecture` on the router lists `armv7-3.2` before installing this package.
+
+```sh
+bash build-ipk.sh
+pkg=output/amneziawg_1.1.6-1_armv7-3.2.ipk
+test -s "$pkg" || exit 1
+router=admin@router-hostname
+scp -O "$pkg" "$router:/tmp/"
+ssh "$router" "opkg install '/tmp/$(basename "$pkg")'"
 ```
+
+The package installs `amneziawg-go`, `awg`, the addon and its Entware startup script. Import the profile in the web UI after installation.
+
+For an existing 3.1 userspace installation with working binaries, back up the two files in `/jffs/addons/amneziawg/` and the current VPN settings. Then copy `addon/amneziawg.sh` and `addon/amneziawg_page.asp` into that directory, keeping the script executable. Run `sh /jffs/addons/amneziawg/amneziawg.sh mount_ui` to refresh the web UI. The watchdog uses the updated script on its next scheduled run.
 
 ### Post-installation
 
